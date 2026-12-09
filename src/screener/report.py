@@ -87,7 +87,9 @@ def render_report(
             out += ["Evidence table (included studies only):"] + _table(pubmed_rows) + [""]
 
     out += ["=" * 70, "SCREENING DECISIONS", "=" * 70]
-    out += _decisions(synthetic_decisions + pubmed_decisions) + [""]
+    # Sorted by ID so a reader can find a study quickly (search order is kept in run.json).
+    out += _decisions(sorted(synthetic_decisions, key=lambda d: d.record_id)
+                      + sorted(pubmed_decisions, key=lambda d: d.record_id)) + [""]
 
     out += ["=" * 70, "LIMITATIONS", "=" * 70]
     out += [f"- {item}" for item in synthesis.limitations] or ["- None stated."]
