@@ -1,0 +1,22 @@
+# Agents + orchestration
+langgraph>=0.2
+# Tracing (observability)
+langsmith>=0.1
+# AI model (Gemini free tier)
+google-genai>=1.0
+# RAG: embeddings + vector search
+sentence-transformers>=3.0
+faiss-cpu>=1.8
+numpy>=1.26
+# Data validation for agent outputs
+pydantic>=2.6
+# HTTP calls (PubMed API)
+requests>=2.31
+# Load secrets from .env
+python-dotenv>=1.0
+# Gmail API + OAuth
+google-api-python-client>=2.120
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+# Tests
+pytest>=8.0

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clinical-trial-screener"
+version = "0.1.0"
+description = "Multi-agent clinical trial literature screener with human-approved Gmail delivery"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+# Tests that call real external services are skipped unless asked for: pytest -m live
+addopts = "-m 'not live'"
+markers = ["live: calls a real external service (PubMed, Gemini, Gmail)"]
