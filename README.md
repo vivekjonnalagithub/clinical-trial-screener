@@ -19,7 +19,7 @@ has it checked by a Critic agent, and emails it **only after a human approves th
 Requirements: Python 3.12, a Google account. Everything used here has a free tier.
 
 ```powershell
-git clone <this repository>
+git clone https://github.com/vivekjonnalagithub/clinical-trial-screener.git
 cd clinical-trial-screener
 python -m venv .venv
 .venv\Scripts\Activate.ps1            # macOS/Linux: source .venv/bin/activate
