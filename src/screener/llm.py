@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Callable, Optional, TypeVar
 
 import httpx
+from langsmith import traceable
 from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
@@ -117,6 +118,15 @@ def _cache_path(system: str, prompt: str, schema: type[BaseModel]) -> Path:
     return CACHE_DIR / f"{hashlib.sha256(blob.encode()).hexdigest()[:32]}.json"
 
 
+@traceable(name="Gemini attempt", run_type="llm",
+           process_inputs=lambda i: {"model": i["model"], "attempt": i["attempt"], "prompt": i["prompt"][:4000]},
+           process_outputs=lambda o: {"text": (getattr(o, "text", "") or "")[:4000]})
+def _gemini_attempt(model: str, prompt: str, config, attempt: int):
+    """One request to Gemini. Traced on its own so every retry is visible in LangSmith.
+    Only the model, attempt number and prompt are logged: never the API key."""
+    return _get_client().models.generate_content(model=model, contents=prompt, config=config)
+
+
 def _call_model(
     model: str, system: str, prompt: str, schema: type[T], sleep: Callable[[float], None]
 ) -> T:
@@ -134,7 +144,7 @@ def _call_model(
     for attempt in range(1, MAX_ATTEMPTS + 1):
         wait = BACKOFF_SECONDS * 2 ** (attempt - 1)
         try:
-            resp = _get_client().models.generate_content(model=model, contents=prompt, config=config)
+            resp = _gemini_attempt(model, prompt, config, attempt)
             return schema.model_validate_json(resp.text or "")
         except ValidationError as exc:
             bad_outputs += 1
@@ -163,6 +173,8 @@ def _call_model(
     raise LLMUnavailableError(f"{model} unavailable after {MAX_ATTEMPTS} attempts ({last_problem})")
 
 
+@traceable(name="generate_structured", run_type="chain",
+           process_inputs=lambda i: {"schema": i["schema"].__name__, "use_cache": i.get("use_cache", True)})
 def generate_structured(
     system: str,
     prompt: str,

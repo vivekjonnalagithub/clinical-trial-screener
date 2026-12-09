@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langsmith import traceable
 
 
 def main() -> None:
@@ -39,11 +40,16 @@ def main() -> None:
         print("\n" + state["report"])
         print(f"\nRun saved to: {state['run_dir']}")
         return
-    status = approve_and_send(state)
+    try:
+        status = approve_and_send(state)
+    finally:
+        flush_traces()
     print(f"\nRun saved to: {state['run_dir']}")
     sys.exit(1 if status in ("failed", "unknown") else 0)
 
 
+@traceable(name="approval-and-delivery", run_type="chain",
+           process_inputs=lambda i: {"run_id": i["state"]["run_id"], "question": i["state"]["question"]})
 def approve_and_send(state: dict) -> str:
     """Human approval gate, then Gmail delivery of the exact approved version."""
     from screener.approval import (Draft, Ledger, deliver, make_subject, review_draft,

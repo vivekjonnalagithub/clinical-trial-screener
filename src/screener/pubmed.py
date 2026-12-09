@@ -32,6 +32,7 @@ from datetime import date
 from typing import Callable, Optional
 
 import requests
+from langsmith import traceable
 from pydantic import BaseModel
 
 from screener.models import Record, RetrievedRecord
@@ -39,6 +40,12 @@ from screener.models import Record, RetrievedRecord
 log = logging.getLogger(__name__)
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+
+
+def _eutils() -> str:
+    """PubMed address. PUBMED_EUTILS_URL can point it at a dead server to demonstrate
+    a REAL persistent failure (retries, then graceful degradation) in a LangSmith trace."""
+    return os.getenv("PUBMED_EUTILS_URL", EUTILS).rstrip("/")
 RECENT_YEARS = 5
 MAX_RESULTS = 20
 TIMEOUT_SECONDS = 15
@@ -86,6 +93,15 @@ class PubMedSearchResult(BaseModel):
     records: list[RetrievedRecord]
 
 
+@traceable(name="PubMed attempt", run_type="tool",
+           process_inputs=lambda i: {"endpoint": i["url"].rsplit("/", 1)[-1], "attempt": i["attempt"]},
+           process_outputs=lambda r: {"http_status": getattr(r, "status_code", None)})
+def _attempt(session, url: str, params: dict, attempt: int):
+    """One HTTP request, traced on its own so retries are visible in LangSmith.
+    Only the endpoint name and attempt number are logged: never the API key."""
+    return session.get(url, params=params, timeout=TIMEOUT_SECONDS)
+
+
 def _get(
     session: requests.Session,
     url: str,
@@ -96,7 +112,7 @@ def _get(
     last_problem = "unknown"
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            resp = session.get(url, params=params, timeout=TIMEOUT_SECONDS)
+            resp = _attempt(session, url, params, attempt)
         except (requests.Timeout, requests.ConnectionError) as exc:
             last_problem = type(exc).__name__  # transient: retry
         else:
@@ -173,6 +189,11 @@ def parse_efetch_xml(xml_text: str) -> list[Record]:
     return records
 
 
+@traceable(name="search_pubmed", run_type="retriever",
+           process_inputs=lambda i: {"term": i.get("term", DEFAULT_TERM), "max_results": i.get("max_results", MAX_RESULTS)},
+           process_outputs=lambda r: {} if r is None else {
+               "total_found": r.total_found, "returned": len(r.records),
+               "search_date": r.search_date, "recent_from": r.recent_from})
 def search_pubmed(
     term: str = DEFAULT_TERM,
     max_results: int = MAX_RESULTS,
@@ -205,7 +226,7 @@ def search_pubmed(
         "mindate": recent_from.strftime("%Y/%m/%d"),
         "maxdate": today.strftime("%Y/%m/%d"),
     }
-    data = _get(session, f"{EUTILS}/esearch.fcgi", search_params, sleep).json()
+    data = _get(session, f"{_eutils()}/esearch.fcgi", search_params, sleep).json()
     result = data.get("esearchresult", {})
     if "ERROR" in result:
         raise PubMedRequestError(f"PubMed reported an error: {result['ERROR']}")
@@ -217,7 +238,7 @@ def search_pubmed(
         # Step 2: efetch -> details. Pause briefly to respect NCBI's 3 requests/second limit.
         sleep(0.4)
         fetch_params = {**_base_params(), "id": ",".join(ids), "retmode": "xml", "rettype": "abstract"}
-        records = parse_efetch_xml(_get(session, f"{EUTILS}/efetch.fcgi", fetch_params, sleep).text)
+        records = parse_efetch_xml(_get(session, f"{_eutils()}/efetch.fcgi", fetch_params, sleep).text)
         # Keep PubMed's relevance order.
         order = {pmid: i for i, pmid in enumerate(ids)}
         records.sort(key=lambda r: order.get(r.pmid, len(order)))

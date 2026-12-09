@@ -116,7 +116,7 @@ def test_pubmed_down_continues_with_warning(tmp_path):
     state = run_pipeline(question, fake.deps(tmp_path))
     assert state["synthetic_records"] == [SYN]  # synthetic part still ran
     assert "Live PubMed search failed" in state["report"]
-    assert "Live search problem" in state["report"]
+    assert "but it FAILED" in state["report"]
 
 
 def test_run_is_saved(tmp_path):
@@ -135,3 +135,11 @@ def test_live_question_1_end_to_end(tmp_path):
     assert [k for k, v in decisions.items() if v == "include"] == ["SYN001", "SYN002", "SYN008"]
     assert "Findings are mixed" in state["report"] or "mixed" in state["synthesis"].synthetic_summary.lower()
     assert state["review"].verdict == "approve" or state["revisions"] == MAX_REVISIONS
+
+
+def test_failed_pubmed_is_not_reported_as_no_studies(tmp_path):
+    state = run_pipeline("Does metformin lower cardiovascular events in type 2 diabetes?",
+                         Calls(["approve"], pubmed_fails=True).deps(tmp_path))
+    assert "live search failed" in state["report"]
+    assert "does NOT mean that no recent trials exist" in state["report"]
+    assert "n/a" not in state["report"]

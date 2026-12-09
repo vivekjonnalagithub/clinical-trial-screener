@@ -23,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
+from langsmith import traceable
+
 from screener.gmail import GmailAuthError, GmailSendFailed, GmailSendUncertain
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -105,6 +107,12 @@ class DeliveryResult:
 Sender = Callable[[str, str, str], str]  # (to, subject, body) -> Gmail message id
 
 
+@traceable(name="Gmail delivery", run_type="tool",
+           process_inputs=lambda i: {"to": i["draft"].to, "subject": i["draft"].subject,
+                                     "fingerprint": i["draft"].fingerprint()[:12],
+                                     "approved_fingerprint": i["approved_fingerprint"][:12],
+                                     "run_id": i.get("run_id", "")},
+           process_outputs=lambda r: asdict(r))
 def deliver(draft: Draft, approved_fingerprint: str, ledger: Ledger, sender: Sender,
             run_id: str = "") -> DeliveryResult:
     fp = draft.fingerprint()
@@ -168,6 +176,10 @@ def show_draft(draft: Draft, out: Callable[[str], None] = print) -> None:
     out("-" * 70)
 
 
+@traceable(name="Human review", run_type="chain",
+           process_inputs=lambda i: {"to": i["draft"].to, "subject": i["draft"].subject,
+                                     "fingerprint": i["draft"].fingerprint()[:12]},
+           process_outputs=lambda r: asdict(r[1]))
 def review_draft(draft: Draft, revise: Reviser, ask: Ask = input,
                  out: Callable[[str], None] = print) -> tuple[Draft, ApprovalRecord]:
     """Show the draft and loop until the human approves or rejects.

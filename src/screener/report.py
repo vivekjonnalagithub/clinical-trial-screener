@@ -73,12 +73,16 @@ def render_report(
 
     if pubmed_info is not None:
         out += ["=" * 70, "LIVE PUBMED RESULTS (real publications)", "=" * 70]
-        out.append(f"Searched on {pubmed_info['search_date']}. 'Recent' = published "
-                   f"{pubmed_info['recent_from']} to {pubmed_info['search_date']}. "
-                   f"PubMed matched {pubmed_info['total_found']}; screened {len(pubmed_decisions)}.")
         if pubmed_info.get("error"):
-            out.append(f"Live search problem: {pubmed_info['error']}")
-        out += ["", "Synthesis:", synthesis.pubmed_summary or "No recent PubMed studies met all screening rules.", ""]
+            # Found in a failure run: the line said "'Recent' = published n/a to ...".
+            out.append(f"Search attempted on {pubmed_info['search_date']}, but it FAILED: {pubmed_info['error']}")
+            out += ["", "Synthesis:", "No PubMed results are available because the live search failed. "
+                    "This does NOT mean that no recent trials exist.", ""]
+        else:
+            out.append(f"Searched on {pubmed_info['search_date']}. 'Recent' = published "
+                       f"{pubmed_info['recent_from']} to {pubmed_info['search_date']}. "
+                       f"PubMed matched {pubmed_info['total_found']}; screened {len(pubmed_decisions)}.")
+            out += ["", "Synthesis:", synthesis.pubmed_summary or "No recent PubMed studies met all screening rules.", ""]
         if pubmed_rows:
             out += ["Evidence table (included studies only):"] + _table(pubmed_rows) + [""]
 
