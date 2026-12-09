@@ -201,22 +201,7 @@ def build_graph(deps: Optional[Deps] = None):
                                       state.get("synthetic_rows", []), state.get("pubmed_rows", []))}
 
     def node_finalize(state: ScreenerState) -> dict:
-        from screener.report import render_report
-
-        report = render_report(
-            state["question"], state["synthesis"],
-            state.get("synthetic_rows", []), state.get("pubmed_rows", []),
-            state.get("synthetic_decisions", []), state.get("pubmed_decisions", []),
-            pubmed_info=state.get("pubmed_info"), review=state.get("review"),
-            revisions_used=state.get("revisions", 0),
-        )
-        usage = usage_summary()
-        warnings = list(state.get("warnings", [])) + usage["breaker_events"]
-        if warnings:
-            report += "\n\nRun warnings:\n" + "\n".join(f"- {w}" for w in warnings)
-        if usage["calls_by_model"]:
-            used = ", ".join(f"{m}: {n}" for m, n in sorted(usage["calls_by_model"].items()))
-            report += f"\n\nAI calls by model (cache = saved answer reused): {used}"
+        report = compose_report(state)
         run_dir = save_run(state, report, deps.runs_dir)
         return {"report": report, "run_dir": str(run_dir)}
 
@@ -244,6 +229,48 @@ def build_graph(deps: Optional[Deps] = None):
     g.add_conditional_edges("critique", after_critique, {"write": "write", "finalize": "finalize"})
     g.add_edge("finalize", END)
     return g.compile()
+
+
+def compose_report(state: ScreenerState) -> str:
+    from screener.report import render_report
+
+    report = render_report(
+        state["question"], state["synthesis"],
+        state.get("synthetic_rows", []), state.get("pubmed_rows", []),
+        state.get("synthetic_decisions", []), state.get("pubmed_decisions", []),
+        pubmed_info=state.get("pubmed_info"), review=state.get("review"),
+        revisions_used=state.get("revisions", 0),
+    )
+    usage = usage_summary()
+    warnings = list(state.get("warnings", [])) + usage["breaker_events"]
+    if warnings:
+        report += "\n\nRun warnings:\n" + "\n".join(f"- {w}" for w in warnings)
+    if usage["calls_by_model"]:
+        used = ", ".join(f"{m}: {n}" for m, n in sorted(usage["calls_by_model"].items()))
+        report += f"\n\nAI calls by model (cache = saved answer reused): {used}"
+    return report
+
+
+def apply_human_feedback(state: ScreenerState, comments: str, deps: Optional[Deps] = None) -> ScreenerState:
+    """The reviewer asked for changes: the Writer rewrites with their comments, the
+    Critic checks the new text, and the report is rebuilt. Screening decisions and the
+    evidence table do NOT change: a human comment cannot include or exclude a study.
+
+    Returns the updated state; the caller shows the new version for a NEW approval."""
+    deps = deps or Deps()
+    new_state: ScreenerState = dict(state)  # type: ignore[assignment]
+    syn_rows, pub_rows = state.get("synthetic_rows", []), state.get("pubmed_rows", [])
+    try:
+        new_state["synthesis"] = deps.write(
+            state["question"], syn_rows, pub_rows,
+            revision_request=[f"Human reviewer request: {comments}"], previous=state.get("synthesis"))
+    except LLMError as exc:
+        new_state["warnings"] = list(state.get("warnings", [])) + [f"Human-requested revision failed: {exc}"]
+        return new_state
+    new_state["review"] = deps.review(state["question"], new_state["synthesis"], syn_rows, pub_rows)
+    new_state["report"] = compose_report(new_state)
+    save_run(new_state, new_state["report"], Path(state["run_dir"]).parent)
+    return new_state
 
 
 def new_run_id() -> str:
