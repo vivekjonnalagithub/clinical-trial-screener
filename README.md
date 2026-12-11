@@ -1,9 +1,12 @@
 # Clinical Trial Literature Screener (multi-agent prototype)
 
-A multi-agent system that answers questions about **metformin and cardiovascular outcomes in
-adults with type 2 diabetes**. It retrieves studies (RAG over 8 synthetic abstracts + live PubMed
+I built a multi-agent system that answers questions about **metformin and cardiovascular outcomes
+in adults with type 2 diabetes**. It retrieves studies (RAG over 8 synthetic abstracts + live PubMed
 search), screens them against fixed eligibility rules, writes a cited plain-language summary,
 has it checked by a Critic agent, and emails it **only after a human approves the exact version**.
+
+My main goal was **trust**: every decision should be explainable, every claim cited, and nothing
+should be sent or invented without a check.
 
 > Prototype output for an assessment exercise. **Not medical advice.** The screening rules are
 > assessment rules, not a clinical guideline. Synthetic records are fictional and are always
@@ -98,8 +101,8 @@ flowchart TD
     H -- approve --> G[Gmail: send the exact approved version once<br/>fingerprint + delivery logbook]
 ```
 
-The **Orchestrator** is a LangGraph `StateGraph`: one shared state is passed between nodes, and
-conditional edges decide routing, the revision loop and stopping.
+I used a LangGraph `StateGraph` as the **Orchestrator**: one shared state is passed between nodes,
+and conditional edges decide routing, the revision loop and stopping.
 
 | Agent | Responsibility | File |
 |---|---|---|
@@ -110,7 +113,7 @@ conditional edges decide routing, the revision loop and stopping.
 | Orchestrator | Routing, bounded revision loop, graceful degradation, run records | `graph.py` |
 | Approval + delivery | Review screen, fingerprint, delivery logbook, Gmail | `approval.py`, `gmail.py`, `cli.py` |
 
-All agents use one Gemini helper (`llm.py`): structured JSON output validated with Pydantic,
+All agents share one Gemini helper I wrote (`llm.py`): structured JSON output validated with Pydantic,
 temperature 0, retries with backoff, a fallback model, a circuit breaker and a disk cache.
 
 ## 4. Screening rules
@@ -130,6 +133,8 @@ needs review** (the missing detail is named) · otherwise **include**. Every dec
 source quotes it is based on.
 
 ## 5. Design rationale (main decisions and trade-offs)
+
+These are the main choices I made, why I made them, and what I gave up.
 
 | Decision | Why | Trade-off / alternative |
 |---|---|---|
@@ -162,7 +167,8 @@ source quotes it is based on.
 (normal run, screening rules, ambiguous question, weak draft, no results, temporary and persistent
 API failure, AI unavailable, approval, rejection, change after approval, uncertain send, prompt
 injection), with the *Actual* column filled in by running the code. It also lists the problems
-found during live testing and how they were fixed.
+I found during live testing and how I fixed them. Live testing was the most valuable part: it
+caught real problems that my unit tests did not.
 
 LangSmith screenshots ([docs/screenshots](docs/screenshots/)):
 
@@ -173,6 +179,8 @@ LangSmith screenshots ([docs/screenshots](docs/screenshots/)):
 Tests: 113 offline tests (fakes for AI, PubMed and Gmail) + live tests marked `live`.
 
 ## 8. Limitations
+
+These are the limits I know about:
 
 - **Quotes are checked for existence, not meaning.** Code verifies that a quote appears in the
   abstract, but not that it truly supports the fact. A record that misdescribes itself cannot be
@@ -191,15 +199,13 @@ Tests: 113 offline tests (fakes for AI, PubMed and Gmail) + live tests marked `l
 ## 9. One improvement
 
 **Check that each quote actually supports its fact.** Today code proves a quote exists in the
-abstract. The next step is a separate verification pass (a second, independent model call or
+abstract. The next step I would take is a separate verification pass (a second, independent model call or
 simple rules per fact, e.g. a sample-size quote must contain words like "enrolled" or
 "randomised") that answers *"does this quote support this answer?"*. Disagreements would go to
 "needs review". This targets the system's biggest known limitation, and it can be measured by
 adding misleading records to the evaluation.
 
 ## 10. AI-assistance disclosure
-
-> **To review:** this section is written in the first person; edit it so it matches your own words.
 
 I built this project with the help of **Claude Code** (an AI coding assistant), working stage by stage.
 
