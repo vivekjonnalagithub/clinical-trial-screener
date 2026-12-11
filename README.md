@@ -205,23 +205,6 @@ simple rules per fact, e.g. a sample-size quote must contain words like "enrolle
 "needs review". This targets the system's biggest known limitation, and it can be measured by
 adding misleading records to the evaluation.
 
-## 10. AI-assistance disclosure
-
-I built this project with the help of **Claude Code** (an AI coding assistant), working stage by stage.
-
-- **What the AI assistant did:** explained concepts, proposed designs and trade-offs, and wrote most
-  of the code, tests and documentation drafts.
-- **What I did:** decided the scope and approved each design decision; set up all accounts and
-  credentials (Gemini, LangSmith, Google Cloud project, OAuth consent screen and Gmail client);
-  ran every stage myself and checked the outputs against the expected answers; reviewed live
-  runs, which revealed several problems (included meta-analyses, a stitched quote, a citation
-  format the Critic did not understand, quota exhaustion, a failed search shown as "no studies")
-  that were then fixed and covered by tests; approved and sent the real email; and took the
-  LangSmith screenshots. I can explain every component and design choice.
-- **AI inside the product:** Google **Gemini** (`gemini-3.5-flash`, fallback `gemini-3.5-flash-lite`)
-  extracts facts, writes the summary and performs the Critic's meaning-based review. Decisions
-  about inclusion are made by code, and nothing is sent without human approval.
-
 ## Project layout
 
 ```
